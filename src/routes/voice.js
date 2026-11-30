@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { VoiceDraft } = require('../models');
 const { authRequired } = require('../middleware/auth');
 const { transcribe } = require('../services/stt');
@@ -10,24 +11,39 @@ const { upsertMemory } = require('../services/vector');
 
 const router = express.Router();
 
-const uploadDir = path.resolve(process.env.UPLOAD_DIR || './uploads');
-fs.mkdirSync(uploadDir, { recursive: true });
+// Vercel only allows writes under /tmp — never mkdir under /var/task
+function getUploadDir() {
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join(os.tmpdir(), 'veda-uploads');
+  }
+  return path.resolve(process.env.UPLOAD_DIR || path.join(os.tmpdir(), 'veda-uploads'));
+}
 
 const upload = multer({
-  dest: uploadDir,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 25 * 1024 * 1024 },
 });
 
+async function saveTempAudio(file) {
+  const dir = getUploadDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const ext = path.extname(file.originalname || '') || '.m4a';
+  const filePath = path.join(dir, `audio_${Date.now()}${ext}`);
+  await fs.promises.writeFile(filePath, file.buffer);
+  return filePath;
+}
+
 router.post('/process', authRequired, upload.single('audio'), async (req, res) => {
-  let filePath = req.file?.path;
+  let filePath = null;
   try {
     let transcript = (req.body?.transcript || '').trim();
     let sttMeta = null;
 
     if (!transcript) {
-      if (!filePath) {
+      if (!req.file) {
         return res.status(400).json({ error: 'audio file or transcript required' });
       }
+      filePath = await saveTempAudio(req.file);
       sttMeta = await transcribe(filePath);
       transcript = sttMeta.text;
     }

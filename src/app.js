@@ -4,7 +4,23 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { migrate } = require('./db');
+
+const isVercel = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const uploadDir = process.env.UPLOAD_DIR || path.join(os.tmpdir(), 'veda-uploads');
+const vectorDir = process.env.VECTOR_DB_PATH || path.join(os.tmpdir(), 'veda-lancedb');
+
+// Must set writable paths before route modules are loaded
+process.env.UPLOAD_DIR = isVercel ? path.join(os.tmpdir(), 'veda-uploads') : uploadDir;
+process.env.VECTOR_DB_PATH = isVercel ? path.join(os.tmpdir(), 'veda-lancedb') : vectorDir;
+
+try {
+  fs.mkdirSync(process.env.UPLOAD_DIR, { recursive: true });
+  fs.mkdirSync(process.env.VECTOR_DB_PATH, { recursive: true });
+} catch (err) {
+  console.warn('mkdir warning', err.message);
+}
 
 const authRoutes = require('./routes/auth');
 const profileRoutes = require('./routes/profile');
@@ -15,20 +31,6 @@ const searchRoutes = require('./routes/search');
 const ttsRoutes = require('./routes/tts');
 
 const app = express();
-
-const isVercel = Boolean(process.env.VERCEL);
-const uploadDir = process.env.UPLOAD_DIR || (isVercel ? '/tmp/uploads' : './uploads');
-const vectorDir = process.env.VECTOR_DB_PATH || (isVercel ? '/tmp/lancedb' : './data/lancedb');
-
-process.env.UPLOAD_DIR = uploadDir;
-process.env.VECTOR_DB_PATH = vectorDir;
-
-try {
-  fs.mkdirSync(path.resolve(uploadDir), { recursive: true });
-  fs.mkdirSync(path.resolve(vectorDir), { recursive: true });
-} catch (err) {
-  console.warn('mkdir warning', err.message);
-}
 
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
