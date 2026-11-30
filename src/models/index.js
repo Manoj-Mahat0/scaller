@@ -1,9 +1,11 @@
+const crypto = require('crypto');
 const mongoose = require('mongoose');
-const { v4: uuidv4 } = require('uuid');
+
+const newId = () => crypto.randomUUID();
 
 const userSchema = new mongoose.Schema(
   {
-    _id: { type: String, default: () => uuidv4() },
+    _id: { type: String, default: newId },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password_hash: { type: String, required: true },
     name: { type: String, default: '' },
@@ -21,7 +23,7 @@ const userSchema = new mongoose.Schema(
 
 const transactionSchema = new mongoose.Schema(
   {
-    _id: { type: String, default: () => uuidv4() },
+    _id: { type: String, default: newId },
     user_id: { type: String, required: true, index: true },
     type: { type: String, enum: ['income', 'expense'], required: true, index: true },
     amount: { type: Number, required: true, min: 0 },
@@ -42,7 +44,7 @@ transactionSchema.index({ user_id: 1, occurred_at: -1 });
 
 const voiceDraftSchema = new mongoose.Schema(
   {
-    _id: { type: String, default: () => uuidv4() },
+    _id: { type: String, default: newId },
     user_id: { type: String, required: true, index: true },
     transcript: { type: String, required: true },
     extraction_json: { type: mongoose.Schema.Types.Mixed, default: null },
